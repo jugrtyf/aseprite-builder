@@ -24,14 +24,14 @@ jobs:
         run: |
           $headers = @{}
           if ($env:GH_TOKEN) { $headers["Authorization"] = "token $env:GH_TOKEN" }
-          $resp = (Invoke-WebRequest -UseBasicParsing -Headers $headers -Uri https://github.com -ErrorAction Stop).Content | ConvertFrom-Json
+          $resp = (Invoke-WebRequest -UseBasicParsing -Headers $headers -Uri "https://github.com" -ErrorAction Stop).Content | ConvertFrom-Json
           echo "ASE_VER=$($resp.tag_name)" >> $env:GITHUB_ENV
           Write-Host "Detected Aseprite version: $($resp.tag_name)"
 
       - name: Clone Aseprite Source with Submodules
         shell: powershell
         run: |
-          git clone --depth 1 --branch ${{ env.ASE_VER }} --recurse-submodules --shallow-submodules https://github.com/aseprite/aseprite.git aseprite
+          git clone --depth 1 --branch ${{ env.ASE_VER }} --recurse-submodules --shallow-submodules https://github.com aseprite
           Write-Host "Source and submodules cloned successfully"
 
       - name: Download & Extract Skia (m124)
