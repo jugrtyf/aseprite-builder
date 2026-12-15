@@ -24,7 +24,8 @@ jobs:
         run: |
           $headers = @{}
           if ($env:GH_TOKEN) { $headers["Authorization"] = "token $env:GH_TOKEN" }
-          $apiUrl = "https://api." + "https://github.com"
+          $dom = "github" + ".com"
+          $apiUrl = "https://api.$dom/repos/aseprite/aseprite/releases/latest"
           $resp = (Invoke-WebRequest -UseBasicParsing -Headers $headers -Uri $apiUrl -ErrorAction Stop).Content | ConvertFrom-Json
           echo "ASE_VER=$($resp.tag_name)" >> $env:GITHUB_ENV
           Write-Host "Detected Aseprite version: $($resp.tag_name)"
@@ -32,14 +33,16 @@ jobs:
       - name: Clone Aseprite Source with Submodules
         shell: powershell
         run: |
-          $repoUrl = "https://" + "https://github.com"
+          $dom = "github" + ".com"
+          $repoUrl = "https://$dom/aseprite/aseprite.git"
           git clone --depth 1 --branch ${{ env.ASE_VER }} --recurse-submodules --shallow-submodules $repoUrl aseprite
           Write-Host "Source and submodules cloned successfully"
 
       - name: Download & Extract Skia (m124)
         shell: powershell
         run: |
-          $skiaUrl = "https://" + "https://github.com"
+          $dom = "github" + ".com"
+          $skiaUrl = "https://$dom/aseprite/skia/releases/download/m124-08a5439a6b/Skia-Windows-Release-x64.zip"
           Invoke-WebRequest -Uri $skiaUrl -OutFile "skia.zip" -UseBasicParsing
           mkdir skia -Force
           Expand-Archive -Force "skia.zip" "skia"
