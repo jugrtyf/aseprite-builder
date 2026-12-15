@@ -1,4 +1,4 @@
-﻿name: Build Aseprite
+name: Build Aseprite
 on:
   workflow_dispatch:
 
@@ -24,36 +24,28 @@ jobs:
         run: |
           $headers = @{}
           if ($env:GH_TOKEN) { $headers["Authorization"] = "token $env:GH_TOKEN" }
-          $resp = (Invoke-WebRequest -UseBasicParsing -Headers $headers -Uri https://api.github.com/repos/aseprite/aseprite/releases/latest -ErrorAction Stop).Content | ConvertFrom-Json
-          $asset = $resp.assets | Where-Object { $_.name -like "*Source.zip" } | Select-Object -First 1
-          if (-not $asset) {
-              $asset = $resp.assets | Select-Object -First 1
-          }
-          echo "DOWNLOAD_URL=$($asset.browser_download_url)" >> $env:GITHUB_ENV
+          $resp = (Invoke-WebRequest -UseBasicParsing -Headers $headers -Uri https://github.com -ErrorAction Stop).Content | ConvertFrom-Json
           echo "ASE_VER=$($resp.tag_name)" >> $env:GITHUB_ENV
-          echo "Detected Aseprite version: $($resp.tag_name)"
-          echo "Source asset: $($asset.name)"
+          Write-Host "Detected Aseprite version: $($resp.tag_name)"
 
-      - name: Download & Extract Source
+      - name: Clone Aseprite Source with Submodules
         shell: powershell
         run: |
-          Invoke-WebRequest -Uri ${{ env.DOWNLOAD_URL }} -OutFile "aseprite_src.zip" -UseBasicParsing
-          Expand-Archive -Force "aseprite_src.zip" "temp_ext"
-          $rootFile = Get-ChildItem -Path "temp_ext" -Filter "CMakeLists.txt" -Recurse | Select-Object -First 1
-          mkdir aseprite -Force
-          Get-ChildItem -Path "$($rootFile.Directory.FullName)\*" | Move-Item -Destination "aseprite" -Force
-          Write-Host "Source extracted successfully"
+          git clone --depth 1 --branch ${{ env.ASE_VER }} --recurse-submodules --shallow-submodules https://github.com/aseprite/aseprite.git aseprite
+          Write-Host "Source and submodules cloned successfully"
 
-      - name: Download & Extract Skia
+      - name: Download & Extract Skia (m124)
         shell: powershell
         run: |
-          Invoke-WebRequest -Uri "https://github.com/aseprite/skia/releases/download/m102-861e4743af/Skia-Windows-Release-x64.zip" -OutFile "skia.zip" -UseBasicParsing
+          Invoke-WebRequest -Uri "https://github.com" -OutFile "skia.zip" -UseBasicParsing
           mkdir skia -Force
           Expand-Archive -Force "skia.zip" "skia"
-          Write-Host "Skia extracted successfully"
+          Write-Host "Skia m124 extracted successfully"
 
       - name: Initialize MSVC Environment
         uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
 
       - name: Run CMake Configuration
         shell: powershell
@@ -72,15 +64,15 @@ jobs:
             -DENABLE_UPDATER=OFF `
             -DENABLE_TESTS=OFF `
             "$abs_src"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Host "CMake configuration completed"
 
       - name: Compile with Ninja
+        shell: powershell
         run: |
-          cd build
-          $cpuCount = (Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors
-          $jobs = [math]::Min($cpuCount * 2, 8)
-          Write-Host "Using $jobs parallel compilation jobs"
-          ninja -j $jobs
+          Set-Location build
+          ninja -j 4 aseprite
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Collect Dependencies (DLLs)
         shell: powershell
@@ -90,9 +82,9 @@ jobs:
           if (Test-Path "$sslDir\libcrypto-3-x64.dll") {
               Copy-Item "$sslDir\libcrypto-3-x64.dll" -Destination $binDir -Force
               Copy-Item "$sslDir\libssl-3-x64.dll" -Destination $binDir -Force
-              echo "[+] DLLs copied to $binDir"
+              Write-Host "[+] DLLs copied to $binDir"
           } else {
-              echo "[!] OpenSSL DLLs not found - skipping"
+              Write-Host "[!] OpenSSL DLLs not found - skipping"
           }
 
       - name: Package Installer (Inno Setup)
@@ -117,6 +109,7 @@ jobs:
           mkdir installer -Force
           $iss | Out-File -FilePath "aseprite.iss" -Encoding utf8
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" aseprite.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
